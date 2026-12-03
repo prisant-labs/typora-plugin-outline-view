@@ -52,6 +52,8 @@ export class PluginSettings<
 > extends TestStore<T> {
   filename: string
   version: number
+  /** Each settings-file write Core would make. On macOS each one is a shell command and a confirmation dialog. */
+  fileWrites: Array<Partial<T>> = []
 
   constructor(
     _app: unknown,
@@ -62,9 +64,16 @@ export class PluginSettings<
     this.data = { ...(manifest.__settings ?? {}) } as T
     this.filename = `data/${manifest.id}`
     this.version = options.version
+    // Core's Settings constructor: every change saves the file, through a dynamic `this.save()` call.
+    this.onChange('*', () => this.save())
   }
 
   load() {}
+
+  /** Core debounces this by one second; the fake records each call so tests can count file writes. */
+  save() {
+    this.fileWrites.push({ ...this.data })
+  }
 }
 
 export class SettingItem {

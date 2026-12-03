@@ -4,6 +4,19 @@ Record the exact commit, ZIP SHA-256, plugin/Typora/core versions, OS, theme, an
 result for each run. Keep detailed evidence in ignored `_local/`; publish only
 sanitized results. Never count browser or CI runs as native Typora testing.
 
+## Pending: settings storage in IndexedDB (D027) - not yet released
+
+No native result is recorded. The fix for the macOS settings dialogs is
+verified only by unit tests with a simulated IndexedDB.
+
+- To confirm: run [Settings storage (D027)](../TEST-PLAN.md#settings-storage-d027)
+  on macOS with Typora 1.14.16 or later, Core 2.10.97, and `typora-helper` not
+  installed. (a) After an upgrade from 0.4.1, the previous settings carried over.
+  (b) Changing a heading size, a checkbox, and a color shows no dialog.
+  (c) After a restart, the changes persisted, with no flash of the old values.
+- On Windows, run steps 1 and 3 of the same section to confirm the migration
+  and that nothing else changed.
+
 ## 0.4.1 publication before native testing - 2026-10-29
 
 The maintainer explicitly authorized publication of 0.4.1 before native testing

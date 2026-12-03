@@ -1,3 +1,4 @@
+import { StateDatabase, STATE_STORE } from '../storage/state-database'
 import type { UpdateRecord, UpdateRecordStore } from './update-check'
 
 const KEY = 'updates'
@@ -18,16 +19,16 @@ function normalize(value: unknown): UpdateRecord {
  * Outline View reads its settings file unchanged.
  */
 export class UpdateStore implements UpdateRecordStore {
-  private connection?: Promise<IDBDatabase>
+  private readonly database: StateDatabase
 
-  constructor(private readonly databaseName = 'prisant-labs.outline-view') {}
+  constructor(databaseName?: string) { this.database = new StateDatabase(databaseName) }
 
   /** Never rejects: an unreadable record reads as automatic checks on and no previous check. */
   async read(): Promise<UpdateRecord> {
     try {
-      const database = await this.open()
+      const database = await this.database.open()
       return await new Promise<UpdateRecord>((resolve, reject) => {
-        const request = database.transaction('state', 'readonly').objectStore('state').get(KEY)
+        const request = database.transaction(STATE_STORE, 'readonly').objectStore(STATE_STORE).get(KEY)
         request.onsuccess = () => resolve(normalize(request.result))
         request.onerror = () => reject(request.error)
       })
@@ -36,10 +37,10 @@ export class UpdateStore implements UpdateRecordStore {
 
   /** Reads, changes and writes the record in one transaction, so two windows never overwrite each other's change. */
   async update(change: (record: UpdateRecord) => UpdateRecord): Promise<UpdateRecord> {
-    const database = await this.open()
+    const database = await this.database.open()
     return new Promise<UpdateRecord>((resolve, reject) => {
-      const transaction = database.transaction('state', 'readwrite')
-      const store = transaction.objectStore('state')
+      const transaction = database.transaction(STATE_STORE, 'readwrite')
+      const store = transaction.objectStore(STATE_STORE)
       let result: UpdateRecord, failure: unknown
       transaction.oncomplete = () => resolve(result)
       transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('The update setting could not be saved.'))
@@ -53,32 +54,5 @@ export class UpdateStore implements UpdateRecordStore {
     })
   }
 
-  async close(): Promise<void> {
-    const connection = this.connection
-    this.connection = undefined
-    if (connection) (await connection.catch(() => undefined))?.close()
-  }
-
-  private open(): Promise<IDBDatabase> {
-    if (!this.connection) {
-      const connection = new Promise<IDBDatabase>((resolve, reject) => {
-        if (!globalThis.indexedDB) { reject(new Error('IndexedDB storage is unavailable in this Typora window')); return }
-        const request = indexedDB.open(this.databaseName, 1)
-        // Whichever window opens a new database first creates the object store.
-        request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('state')) request.result.createObjectStore('state') }
-        request.onsuccess = () => {
-          const database = request.result
-          const invalidate = () => { if (this.connection === connection) this.connection = undefined }
-          database.onclose = invalidate
-          database.onversionchange = () => { database.close(); invalidate() }
-          resolve(database)
-        }
-        request.onerror = () => reject(request.error ?? new Error('Could not open Outline View storage'))
-        request.onblocked = () => reject(new Error('Outline View storage is blocked by another window'))
-      })
-      this.connection = connection
-      void connection.catch(() => { if (this.connection === connection) this.connection = undefined })
-    }
-    return this.connection
-  }
+  close(): Promise<void> { return this.database.close() }
 }

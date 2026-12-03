@@ -370,3 +370,48 @@ depends on them.
 `app.plugins.marketplace` and `app.plugins.updatePlugin` are typed by Core but
 are not documented plugin APIs. The notifier checks each method at runtime and
 shows nothing when one is missing.
+
+## Core settings persistence
+
+Read in Core 2.10.21's `dist/core.js` on 2026-12-03, for
+[D027 (settings storage)](DECISIONS.md#d027-settings-storage-keep-settings-in-indexeddb-one-record-per-config-folder).
+Line numbers refer to that file.
+
+1. **Every change saves the file.** The `Settings` constructor (line 3769)
+   registers `addChangeListener("*", () => this.save())` before it calls
+   `load()`. `save()` is decorated with a one-second debounce (`debounced2(1e3)`)
+   and calls `config.writeConfigJson(filename, { version, settings })`. Because
+   the listener calls `this.save()`, a subclass's `save()` replaces the write.
+2. **Startup reads without a shell.** `load()` (line 3795) reads the file with
+   `readConfigJson`, which uses `fs.readTextSync`. On macOS, `MacFS.readTextSync`
+   (line 2873) is the bridge call `bridge.callSync("path.readText", ...)`, which
+   does not run a shell command. `load()` writes only when a settings migration
+   ran, and Outline View defines none.
+3. **The file is per config folder.** `ConfigRepository` (around line 10099)
+   uses the open folder's `.typora` folder when it exists and the global config
+   folder otherwise. When the folder switches, the app unloads every plugin and
+   loads it again (line 10257), so a plugin reads its settings from the new
+   folder on its next load. `app.config.configDir` is typed in `app.d.ts`.
+4. **Writing a file on macOS runs a shell command.** In Core 2.10.21,
+   `MacFS.writeText` (line 2876) runs `echo <text> > '<file>'` through
+   `Shell.run`, which calls `controller.runCommand`. Not read in this repository:
+   the maintainer's research of 2026-11-26 to 2026-12-02, in the sibling
+   Favorites for Typora project, found that Core 2.10.96 added the optional
+   Homebrew helper `typora-helper` for Core's own file operations, and that
+   2.10.97 falls back to `printf ... > file` through the shell without it.
+   Typora 1.14.16 and later asks the user to confirm every
+   `controller.runCommand` call on macOS (observed 2026-11-25).
+5. **`registerSettings` needs only `load()`.** `Plugin.registerSettings`
+   (line 5902) stores the object and calls `load()`. `Plugin.settings` returns
+   it unchanged.
+
+Checked again on 2026-12-03 in Core's source at tags 2.10.96 and 2.10.97, which
+are identical in these files: the `Settings` constructor still registers
+`addChangeListener('*', () => this.save())`, and `save()` is still a prototype
+method with `@debounced(1e3)`, so the override still replaces the write.
+`registerSettings` still only stores the object and calls `load()`. 2.10.96
+adds a snapshot so that `load()` never saves and `save()` skips unchanged
+content; when Outline View falls back to the file, it calls that `save()`.
+
+Points 1 and 3 are behavior, not documented API. A later Core could change
+either one without a type error.

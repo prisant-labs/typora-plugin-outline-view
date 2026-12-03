@@ -157,7 +157,13 @@ blocks (including headings, etc.) on focus", which is off by default. Then:
 - indentation
 - heading wrapping on/off, default on
 - plugin-specific tab appears under Community Plugins
-- settings persist at `.typora/data/prisant-labs.outline-view.json`
+- settings persist in IndexedDB, database `prisant-labs.outline-view`, key
+  `settings:<config folder>` (D027); the settings file at
+  `.typora/data/prisant-labs.outline-view.json` is read once and never written
+- on macOS without `typora-helper`, changing a setting in the settings tab or
+  with the wrap button shows no "Allow Typora to run this shell command?" dialog
+- after an upgrade from 0.4.1, the previous settings carry over
+- a folder with its own `.typora` folder keeps its own Outline View settings
 - minimum level never exceeds maximum level
 - structure and appearance changes update an open view
 - select controls remain close to their labels at normal modal widths
@@ -507,3 +513,25 @@ Reinstall the candidate build afterwards.
 - CI runs tests/types/prototype/pack checks on Linux and Windows. `CI required`
   fails if either platform fails or is cancelled. Native validation is recorded
   separately in [the release checklist](release/NATIVE-CHECKLIST.md).
+
+## Settings storage (D027)
+
+Native steps. Run them on macOS with Typora 1.14.16 or later, Core 2.10.97, and
+`typora-helper` not installed. Run steps 1 and 3 on Windows as well.
+
+1. With Outline View 0.4.1 installed, change a few settings so they differ from
+   the defaults, for example the heading depth and one heading color. Then
+   install the build under test.
+2. Open Outline View's settings. The values from step 1 are still there.
+3. Change a heading size, a checkbox, and a heading color, including a slow
+   drag of the color picker. Click the wrap button in the outline toolbar. No
+   "Allow Typora to run this shell command?" dialog appears for any of these.
+4. Restart Typora. The changes from step 3 are still there, and if
+   "Open automatically" was changed, the outline follows the new value. The
+   outline and settings do not flash the old values before showing the new
+   ones.
+5. Optional: in a folder with its own `.typora` folder, change a setting, then
+   open a folder without one. Each folder keeps its own settings.
+
+Unit and browser tests cover the store, the migration and the fallback with a
+simulated IndexedDB. They do not show whether macOS Typora prompts.
