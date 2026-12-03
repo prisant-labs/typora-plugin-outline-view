@@ -492,12 +492,18 @@ Reinstall the candidate build afterwards.
   both identical archive names, and current MIT/third-party notices.
 - Run `pnpm audit --audit-level=moderate` after dependency changes. CI runs it
   on every push, so a new advisory can fail an unchanged branch.
-- `pnpm.overrides` in `package.json` force `glob` 14.0.2 or later and `minimatch`
+- `pnpm.overrides` in `package.json` force `glob` 14.0.6 or later and `minimatch`
   11.0.1 or later under `archiver`, which only `pack.js` uses at build time. They
-  clear two moderate advisories that archiver 7.0.1 and 8.0.0 still pull in.
-  `pack.js` never calls the glob paths. Remove the overrides once `pnpm why glob
-  minimatch` shows patched versions without them. A low `deepmerge` advisory
-  remains and has no patched version.
+  clear moderate advisories that archiver 7.0.1 and 8.0.0 still pull in, the
+  latest being GHSA-qxr8-q827-836c (glob `ignore` patterns). `pack.js` never
+  calls the glob paths.
+- Two more overrides were added on 2026-12-03. `jsdom>ws` forces `ws` 8.23.0 or
+  later, for the high advisory GHSA-37g9-w4hg-h9qr; jsdom is test-only.
+  `@rollup/plugin-terser>terser` forces `terser` 5.51.3 or later, for the
+  moderate advisory GHSA-6jpm-p5cq-9q44. Terser minifies the shipped bundle,
+  so check that `pnpm run pack` still lists the same five files.
+- Remove an override once `pnpm why <package>` shows a patched version without
+  it. A low `deepmerge` advisory had no patched version as of 2026-11-11.
 - CI runs tests/types/prototype/pack checks on Linux and Windows. `CI required`
   fails if either platform fails or is cancelled. Native validation is recorded
   separately in [the release checklist](release/NATIVE-CHECKLIST.md).
