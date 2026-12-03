@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-12-03
 
 - Save settings in Outline View's own browser storage instead of Community
   Plugin Core's settings file. On macOS, Typora 1.14.16 and later asked "Allow

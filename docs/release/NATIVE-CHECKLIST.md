@@ -4,11 +4,21 @@ Record the exact commit, ZIP SHA-256, plugin/Typora/core versions, OS, theme, an
 result for each run. Keep detailed evidence in ignored `_local/`; publish only
 sanitized results. Never count browser or CI runs as native Typora testing.
 
-## Pending: settings storage in IndexedDB (D027) - not yet released
+## 0.4.2 publication before native testing - 2026-12-03
 
-No native result is recorded. The fix for the macOS settings dialogs is
-verified only by unit tests with a simulated IndexedDB.
+The maintainer explicitly authorized publication of 0.4.2 before native testing
+of this build ("Merge it now", then "ship it", 2026-12-03). No native result for
+0.4.2 is recorded here, and none is inferred. The fix for the macOS settings
+dialogs, [D027 (settings storage)](../DECISIONS.md#d027-settings-storage-keep-settings-in-indexeddb-one-record-per-config-folder),
+is verified only by unit tests with a simulated IndexedDB and by reading Core's
+source.
 
+- `plugin.zip`: SIZE_PENDING bytes; SHA-256
+  `SHA_PENDING`.
+- **Untested risk:** nothing on record shows that IndexedDB in macOS Typora
+  survives a restart. The file fallback covers storage that cannot be opened or
+  read, not storage that opens but forgets. Step (c) below checks this.
+- The Update pill native steps from the 0.4.0 entry also remain pending.
 - To confirm: run [Settings storage (D027)](../TEST-PLAN.md#settings-storage-d027)
   on macOS with Typora 1.14.16 or later, Core 2.10.97, and `typora-helper` not
   installed. (a) After an upgrade from 0.4.1, the previous settings carried over.
