@@ -15,9 +15,11 @@ source.
 
 - `plugin.zip`: 34,222 bytes; SHA-256
   `2cb20651532e0a689ca6bac86fd359a0a17e347fb5ad7899823a99d73501c351`.
-- **Untested risk:** nothing on record shows that IndexedDB in macOS Typora
-  survives a restart. The file fallback covers storage that cannot be opened or
-  read, not storage that opens but forgets. Step (c) below checks this.
+- **Restart risk:** the file fallback covers storage that cannot be opened or
+  read, not storage that opens but forgets. Maintainer report, macOS, before
+  this build: data that a plugin stored in IndexedDB has survived a Typora
+  restart. That report is not a result for 0.4.2's settings; step (c) below
+  checks them.
 - The Update pill native steps from the 0.4.0 entry also remain pending.
 - To confirm: run [Settings storage (D027)](../TEST-PLAN.md#settings-storage-d027)
   on macOS with Typora 1.14.16 or later, Core 2.10.97, and `typora-helper` not
