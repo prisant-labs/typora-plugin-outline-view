@@ -370,3 +370,35 @@ depends on them.
 `app.plugins.marketplace` and `app.plugins.updatePlugin` are typed by Core but
 are not documented plugin APIs. The notifier checks each method at runtime and
 shows nothing when one is missing.
+
+## Core settings persistence
+
+Read in Core 2.10.21's `dist/core.js` on 2026-12-03, for
+[D027 (settings storage)](DECISIONS.md#d027-settings-storage-keep-settings-in-indexeddb-one-record-per-config-folder).
+Line numbers refer to that file.
+
+1. **Every change saves the file.** The `Settings` constructor (line 3769)
+   registers `addChangeListener("*", () => this.save())` before it calls
+   `load()`. `save()` is decorated with a one-second debounce (`debounced2(1e3)`)
+   and calls `config.writeConfigJson(filename, { version, settings })`. Because
+   the listener calls `this.save()`, a subclass's `save()` replaces the write.
+2. **Startup reads without a shell.** `load()` (line 3795) reads the file with
+   `readConfigJson`, which uses `fs.readTextSync`. On macOS that is the bridge
+   call `path.readText`, which never prompts. `load()` writes only when a
+   settings migration ran, and Outline View defines none.
+3. **The file is per config folder.** `ConfigRepository` (around line 10099)
+   uses the open folder's `.typora` folder when it exists and the global config
+   folder otherwise. When the folder switches, the app unloads every plugin and
+   loads it again (line 10257), so a plugin reads its settings from the new
+   folder on its next load. `app.config.configDir` is typed in `app.d.ts`.
+4. **Writing a file on macOS runs a shell command.** In Core 2.10.21, `MacFS`
+   writes through `controller.runCommand`. Core 2.10.96 added the optional
+   Homebrew helper `typora-helper` for Core's own file operations; without it,
+   writes still go through the shell. Typora 1.14.16 and later asks the user
+   to confirm every `controller.runCommand` call on macOS.
+5. **`registerSettings` needs only `load()`.** `Plugin.registerSettings`
+   (line 5902) stores the object and calls `load()`. `Plugin.settings` returns
+   it unchanged.
+
+Points 1 and 3 are behavior, not documented API. A later Core could change
+either one without a type error.

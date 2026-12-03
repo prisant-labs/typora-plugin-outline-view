@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Save settings in Outline View's own browser storage instead of Community
+  Plugin Core's settings file. On macOS, Typora 1.14.16 and later asked "Allow
+  Typora to run this shell command?" after every settings change, because Core
+  writes that file through a shell command. Changing a setting now shows no
+  dialog. Your current settings move over on the first start, and a folder with
+  its own `.typora` folder keeps its own settings, as before.
+- If Outline View cannot use its browser storage, it keeps working and saves to
+  the settings file as before.
+- Downgrading: Outline View 0.4.1 and earlier read only the settings file, which
+  no longer receives changes. After a downgrade you get the settings you had
+  when you first ran this version.
+
 ## 0.4.1 - 2026-10-29
 
 - Draw a single 1px line on the left edge of the right dock. Community Plugin

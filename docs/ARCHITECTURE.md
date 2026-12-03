@@ -440,7 +440,8 @@ Use obgnail as UX/behavior reference only.
 - `settings/preview.ts` reads `#write` or detached sample headings and calls the
   same parser/tree/renderer as the workspace. Preview clicks never navigate or
   mutate the editor. Preview range changes do not change saved defaults.
-- `settings/settings-tab.ts` persists through public `PluginSettings`. The tab
+- `settings/settings-tab.ts` persists through the plugin's settings object,
+  which saves to IndexedDB (see Settings storage below). The tab
   owns/disposes its subscriptions, debounce task, preview, and ResizeObserver.
   Preview sizing uses actual card/scrollport geometry, respects clipping ancestors,
   and reserves a bottom gutter; scroll/resize listeners and queued frames are disposed.
@@ -499,3 +500,28 @@ pill, the Updates section, and a check on each show and each reopen. The
 masthead's GitHub release lookup waits for `load()` and runs only while the check
 is on. Core's REST lookup fills only Current and Last updated; the Marketplace
 decides whether an update is available.
+
+## Settings storage
+
+[D027 (settings storage)](DECISIONS.md#d027-settings-storage-keep-settings-in-indexeddb-one-record-per-config-folder)
+records the decision. On macOS, writing Core's settings file runs a shell
+command, and Typora asks the user to confirm each one, so Outline View keeps its
+settings in IndexedDB instead:
+
+- `storage/state-database.ts` holds one cached connection to Outline View's
+  database, `prisant-labs.outline-view`, with the object store `state`. The
+  settings store and the update store both use it.
+- `settings/settings-store.ts` keeps one record per Core config folder, under
+  `settings:<config folder>`. `read()` resolves to nothing when no record exists
+  and rejects when IndexedDB cannot be used. `merge()` is one read-modify-write
+  transaction.
+- `settings/outline-settings.ts` holds `OutlinePluginSettings`, a subclass of
+  Core's `PluginSettings` whose `save()` writes the changed keys to the settings
+  store instead of the file. `start()` reads the record once: it applies a
+  stored record, copies the file's values in when there is none, and falls back
+  to the file when IndexedDB cannot be read.
+
+`main.ts` passes `app.config.configDir` as the record's scope, calls `start()`,
+and waits for it, for at most one second, before it checks `autoOpen`. On
+unload it clears that timer, lets queued writes finish, and closes the
+connection. The view and the settings tab use the same object as before.

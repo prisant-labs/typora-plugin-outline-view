@@ -1,3 +1,4 @@
+import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // jsdom has no IndexedDB: keep the update record in memory, shared like the real per-profile database.
@@ -15,6 +16,7 @@ import {
   type RightDockLeaf,
 } from './placement/right-dock'
 import { OutlineView } from './views/outline-view'
+import { SettingsStore } from './settings/settings-store'
 
 type RegisteredCommand = {
   id: string
@@ -169,13 +171,79 @@ describe('OutlinePlugin', () => {
     expect(dock.getAttribute('aria-label')).toBe('Toggle right sidebar')
   })
 
-  it('opens automatically when the persisted option is enabled', () => {
+  it('opens automatically when the persisted option is enabled', async () => {
     const { app, rightSplit } = createApp()
     const plugin = createPlugin(app, { autoOpen: true })
 
     plugin.onload()
 
-    expect(rightSplit.expand).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(rightSplit.expand).toHaveBeenCalledOnce())
+  })
+
+  describe('settings storage (D027)', () => {
+    const CONFIG_DIR = '/synthetic/global/.typora'
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    function storageApp() {
+      vi.stubGlobal('indexedDB', new IDBFactory())
+      const created = createApp()
+      Object.assign(created.app, { config: { configDir: CONFIG_DIR } })
+      // The settings tab's preview listens to the workspace and editor while it is shown.
+      Object.assign(created.app.workspace, { on: vi.fn(() => () => {}) })
+      Object.assign(created.app.features.markdownEditor, { on: vi.fn(() => () => {}) })
+      return created
+    }
+    const fileWrites = (plugin: OutlinePlugin) => (plugin.settings as unknown as { fileWrites: unknown[] }).fileWrites
+    async function stored() {
+      const store = new SettingsStore()
+      try { return await store.read(CONFIG_DIR) } finally { await store.close() }
+    }
+
+    it('opens automatically from the IndexedDB value when it differs from the settings file', async () => {
+      const { app, rightSplit } = storageApp()
+      const seed = new SettingsStore()
+      await seed.merge(CONFIG_DIR, { autoOpen: true })
+      await seed.close()
+      const plugin = createPlugin(app, { autoOpen: false })
+
+      plugin.onload()
+
+      await vi.waitFor(() => expect(rightSplit.expand).toHaveBeenCalledOnce())
+      plugin.unload()
+    })
+
+    it('saves settings-tab changes and the wrap button to IndexedDB and never writes the settings file', async () => {
+      const { app, viewManager } = storageApp()
+      const plugin = createPlugin(app, { autoOpen: false })
+      plugin.onload()
+      await vi.waitFor(async () => expect(await stored()).toMatchObject({ autoOpen: false, wrapHeadingLabels: true }))
+
+      const tab = (plugin as unknown as { registeredSettingTabs: Array<{ containerEl: HTMLElement; onshow(): void }> }).registeredSettingTabs[0]
+      document.body.append(tab.containerEl)
+      tab.onshow()
+      tab.containerEl.querySelector<HTMLInputElement>('[data-setting="autoOpen"]')!.click()
+
+      const factory = viewManager.registerView.mock.calls[0][1] as (leaf: never) => OutlineView
+      const view = factory({} as never)
+      document.body.append(view.containerEl)
+      view.onOpen()
+      view.containerEl.querySelector<HTMLButtonElement>('[data-action="toggle-wrap"]')!.click()
+
+      await vi.waitFor(async () => expect(await stored()).toMatchObject({ autoOpen: true, wrapHeadingLabels: false }))
+      expect(fileWrites(plugin)).toEqual([])
+      plugin.unload()
+    })
+
+    it('keeps working on the settings file when IndexedDB is unavailable', async () => {
+      const { app } = createApp()
+      const plugin = createPlugin(app)
+      plugin.onload()
+      await (plugin.settings as unknown as { start(): Promise<void> }).start()
+
+      plugin.settings.set('autoOpen', true)
+
+      expect(fileWrites(plugin)).toHaveLength(1)
+    })
   })
 
   it('connects the toggle command to right-dock placement', () => {

@@ -1,6 +1,6 @@
 import './style.scss'
 
-import { Plugin, PluginSettings } from '@typora-community-plugin/core'
+import { Plugin } from '@typora-community-plugin/core'
 
 import {
   OUTLINE_VIEW_TYPE,
@@ -13,6 +13,8 @@ import {
   type OutlineSettings,
 } from './settings/model'
 import { OutlineSettingsTab } from './settings/settings-tab'
+import { OutlinePluginSettings } from './settings/outline-settings'
+import { SettingsStore } from './settings/settings-store'
 import {
   openPluginSettings,
   relabelRightDockToggle,
@@ -22,6 +24,9 @@ import { openUpdateConfirmation } from './update/update-dialog'
 import { UpdateStore } from './update/update-store'
 
 const PRODUCT_NAME = 'Outline View'
+
+/** How long startup waits for the IndexedDB settings before it decides whether to open the outline. */
+const SETTINGS_READ_TIMEOUT_MS = 1000
 
 interface OutlineViewActions {
   refresh(): void
@@ -33,13 +38,22 @@ export default class OutlinePlugin extends Plugin<OutlineSettings> {
   private placement?: RightDockPlacement
 
   onload() {
-    const settings = new PluginSettings<OutlineSettings>(
+    // D027: settings live in IndexedDB, one record per Core config folder, so a change never writes the settings file.
+    const settingsStore = new SettingsStore()
+    const configDir = (this.app as unknown as { config?: { configDir?: unknown } }).config?.configDir
+    const settings = new OutlinePluginSettings(
       this.app,
       this.manifest,
-      { version: 1 },
+      settingsStore,
+      typeof configDir === 'string' ? configDir : '',
     )
     settings.setDefault(DEFAULT_OUTLINE_SETTINGS)
     this.registerSettings(settings)
+    let settingsTimer: ReturnType<typeof setTimeout> | undefined
+    const settingsReady = Promise.race([
+      settings.start(),
+      new Promise<void>(resolve => { settingsTimer = setTimeout(resolve, SETTINGS_READ_TIMEOUT_MS) }),
+    ]).then(() => clearTimeout(settingsTimer))
 
     // D025: Outline View reads Core's Marketplace data and calls Core's update; it never asks GitHub for updates itself.
     // The record lives in its own IndexedDB store, never in PluginSettings.
@@ -86,6 +100,9 @@ export default class OutlinePlugin extends Plugin<OutlineSettings> {
       updateDialog?.close()
       notifier.dispose()
       void updateStore.close()
+      clearTimeout(settingsTimer)
+      // Let queued settings writes finish before the connection closes.
+      void settings.whenSaved().then(() => settingsStore.close())
     })
 
     this.register(
@@ -143,7 +160,10 @@ export default class OutlinePlugin extends Plugin<OutlineSettings> {
       },
     })
 
-    if (this.settings.get('autoOpen') === true) this.placement.open()
+    // autoOpen waits for the IndexedDB value, which can differ from the settings file after the first change.
+    void settingsReady.then(() => {
+      if (!disposed && settings.get('autoOpen') === true) this.placement?.open()
+    })
   }
 
   onunload() {

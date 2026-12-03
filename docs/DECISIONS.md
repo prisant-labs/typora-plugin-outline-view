@@ -375,3 +375,65 @@ data the update needs.
 plugin APIs. The notifier checks each method at runtime and shows nothing when
 one is missing. The Core behavior the design relies on is recorded in
 [RESEARCH-NOTES.md](RESEARCH-NOTES.md#plugin-marketplace-and-updates).
+
+## D027 (settings storage): Keep settings in IndexedDB, one record per config folder
+
+D026 (settings file format) is recorded on the branch of pull request #41
+(settings import and export), which has not merged yet. This decision takes the
+next number so the two do not collide.
+
+**Decision:** Outline View saves its settings in its own IndexedDB database,
+`prisant-labs.outline-view`, object store `state`, the same database and store
+that hold the update record (D025, OV-D2). Each Community Plugin Core config
+folder has its own record, under the key `settings:` followed by Core's
+`app.config.configDir` path. Core still reads the settings file at startup, but
+Outline View never writes it again in normal use.
+
+- **How the file write stops:** `OutlinePluginSettings` extends Core's
+  `PluginSettings` and overrides its public `save()` method. Core's `Settings`
+  constructor saves after every change by calling `this.save()`, so the
+  override receives each change. The view, the settings tab and Core's
+  `registerSettings` keep using the same object and the same `get`, `set` and
+  `onChange` calls. A separate settings facade was rejected because Core's
+  `registerSettings` and `Plugin.settings` are typed for `PluginSettings`, and
+  every caller would need a cast.
+- **Migration:** at startup, `start()` reads the record for the current config
+  folder. When there is none, it copies the values Core read from the settings
+  file into IndexedDB once. When there is one, its values replace the file's
+  values. A change made while the read is pending is kept and stored.
+- **Writes:** every `set` in the same task becomes one read-modify-write
+  transaction that merges only the changed keys, so two windows that change
+  different settings keep both changes.
+- **Per-folder scope:** Core keeps separate settings for a folder that has its
+  own `.typora` folder, and reloads every plugin when the config folder
+  switches. Keying the record by config folder keeps that behavior. The
+  maintainer chose this over one global record on 2026-12-03.
+- **Fallback:** when IndexedDB cannot be opened or read, Outline View keeps the
+  values from the settings file and saves changes to the file, as before. On
+  macOS that brings the confirmation dialogs back, which is the old behavior.
+  A failed write is logged and retried with the next change.
+- **Startup:** `autoOpen` waits for the IndexedDB read, for at most one second,
+  because after the first change the file's value can be out of date.
+
+**Why:** Typora 1.14.16 and later on macOS asks the user to confirm every shell
+command, with no option to remember the answer. Core 2.10.21 writes a file on
+macOS through a shell command, and it saves Outline View's settings file one
+second after every change. Each change in the settings tab therefore showed a
+dialog, and a color drag could show several. IndexedDB lives inside Typora's
+web view and never runs a shell command. Core 2.10.96 and later can avoid the
+shell through the optional Homebrew helper `typora-helper`, but a user without
+the helper still sees the dialogs.
+
+**Downgrade:** Outline View 0.4.1 and earlier read only the settings file,
+which stops receiving changes after this release. A user who downgrades gets
+the settings they had when they first ran this version. Outline View does not
+write the file again on close, because on macOS that would cost one dialog per
+settings session.
+
+**Undocumented API boundary:** the override relies on Core's `Settings`
+calling `this.save()` from its change listener, and on `app.config.configDir`.
+Both are in Core 2.10.21's typings, but neither behavior is documented. If a
+later Core stops calling `save()` through `this`, settings would again be
+written to the file. They would still work, but the macOS dialogs would come
+back. The Core behavior is recorded in
+[RESEARCH-NOTES.md](RESEARCH-NOTES.md#core-settings-persistence).
