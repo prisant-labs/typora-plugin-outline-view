@@ -521,7 +521,9 @@ Native steps. Run them on macOS with Typora 1.14.16 or later, Core 2.10.97, and
    drag of the color picker. Click the wrap button in the outline toolbar. No
    "Allow Typora to run this shell command?" dialog appears for any of these.
 4. Restart Typora. The changes from step 3 are still there, and if
-   "Open automatically" was changed, the outline follows the new value.
+   "Open automatically" was changed, the outline follows the new value. The
+   outline and settings do not flash the old values before showing the new
+   ones.
 5. Optional: in a folder with its own `.typora` folder, change a setting, then
    open a folder without one. Each folder keeps its own settings.
 

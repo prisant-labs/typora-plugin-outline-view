@@ -101,6 +101,7 @@ export default class OutlinePlugin extends Plugin<OutlineSettings> {
       notifier.dispose()
       void updateStore.close()
       clearTimeout(settingsTimer)
+      settings.dispose()
       // Let queued settings writes finish before the connection closes.
       void settings.whenSaved().then(() => settingsStore.close())
     })

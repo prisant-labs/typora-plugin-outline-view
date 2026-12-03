@@ -216,7 +216,8 @@ describe('OutlinePlugin', () => {
       const { app, viewManager } = storageApp()
       const plugin = createPlugin(app, { autoOpen: false })
       plugin.onload()
-      await vi.waitFor(async () => expect(await stored()).toMatchObject({ autoOpen: false, wrapHeadingLabels: true }))
+      // The file holds only defaults, so the one-time copy creates an empty record.
+      await vi.waitFor(async () => expect(await stored()).toEqual({}))
 
       const tab = (plugin as unknown as { registeredSettingTabs: Array<{ containerEl: HTMLElement; onshow(): void }> }).registeredSettingTabs[0]
       document.body.append(tab.containerEl)
@@ -229,7 +230,7 @@ describe('OutlinePlugin', () => {
       view.onOpen()
       view.containerEl.querySelector<HTMLButtonElement>('[data-action="toggle-wrap"]')!.click()
 
-      await vi.waitFor(async () => expect(await stored()).toMatchObject({ autoOpen: true, wrapHeadingLabels: false }))
+      await vi.waitFor(async () => expect(await stored()).toEqual({ autoOpen: true, wrapHeadingLabels: false }))
       expect(fileWrites(plugin)).toEqual([])
       plugin.unload()
     })

@@ -383,19 +383,24 @@ Line numbers refer to that file.
    and calls `config.writeConfigJson(filename, { version, settings })`. Because
    the listener calls `this.save()`, a subclass's `save()` replaces the write.
 2. **Startup reads without a shell.** `load()` (line 3795) reads the file with
-   `readConfigJson`, which uses `fs.readTextSync`. On macOS that is the bridge
-   call `path.readText`, which never prompts. `load()` writes only when a
-   settings migration ran, and Outline View defines none.
+   `readConfigJson`, which uses `fs.readTextSync`. On macOS, `MacFS.readTextSync`
+   (line 2873) is the bridge call `bridge.callSync("path.readText", ...)`, which
+   does not run a shell command. `load()` writes only when a settings migration
+   ran, and Outline View defines none.
 3. **The file is per config folder.** `ConfigRepository` (around line 10099)
    uses the open folder's `.typora` folder when it exists and the global config
    folder otherwise. When the folder switches, the app unloads every plugin and
    loads it again (line 10257), so a plugin reads its settings from the new
    folder on its next load. `app.config.configDir` is typed in `app.d.ts`.
-4. **Writing a file on macOS runs a shell command.** In Core 2.10.21, `MacFS`
-   writes through `controller.runCommand`. Core 2.10.96 added the optional
-   Homebrew helper `typora-helper` for Core's own file operations; without it,
-   writes still go through the shell. Typora 1.14.16 and later asks the user
-   to confirm every `controller.runCommand` call on macOS.
+4. **Writing a file on macOS runs a shell command.** In Core 2.10.21,
+   `MacFS.writeText` (line 2876) runs `echo <text> > '<file>'` through
+   `Shell.run`, which calls `controller.runCommand`. Not read in this repository:
+   the maintainer's research of 2026-11-26 to 2026-12-02, in the sibling
+   Favorites for Typora project, found that Core 2.10.96 added the optional
+   Homebrew helper `typora-helper` for Core's own file operations, and that
+   2.10.97 falls back to `printf ... > file` through the shell without it.
+   Typora 1.14.16 and later asks the user to confirm every
+   `controller.runCommand` call on macOS (observed 2026-11-25).
 5. **`registerSettings` needs only `load()`.** `Plugin.registerSettings`
    (line 5902) stores the object and calls `load()`. `Plugin.settings` returns
    it unchanged.

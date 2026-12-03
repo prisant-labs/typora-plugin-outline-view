@@ -399,15 +399,32 @@ Outline View never writes it again in normal use.
   every caller would need a cast.
 - **Migration:** at startup, `start()` reads the record for the current config
   folder. When there is none, it copies the values Core read from the settings
-  file into IndexedDB once. When there is one, its values replace the file's
-  values. A change made while the read is pending is kept and stored.
+  file into IndexedDB once, creating the record even when it is empty. When
+  there is one, its values replace the file's values. A change made while the
+  read is pending is kept and stored.
+- **Defaults stay out of the record.** Only values that differ from the
+  default are copied, and a setting missing from the record is never written
+  at its default. Core's file worked the same way, so a later change to a
+  default still reaches people who never changed that setting.
 - **Writes:** every `set` in the same task becomes one read-modify-write
   transaction that merges only the changed keys, so two windows that change
   different settings keep both changes.
 - **Per-folder scope:** Core keeps separate settings for a folder that has its
   own `.typora` folder, and reloads every plugin when the config folder
-  switches. Keying the record by config folder keeps that behavior. The
-  maintainer chose this over one global record on 2026-12-03.
+  switches. Keying the record by config folder keeps separate settings per
+  folder. The maintainer chose this over one global record on 2026-12-03.
+  Three differences from the file remain:
+  - The settings no longer travel with the folder. A `.typora` folder that is
+    synced or copied to another computer carries only the frozen file.
+  - The key is the folder's path, so a moved or renamed folder starts again
+    from its frozen file.
+  - When Core creates a folder's `.typora` folder, it copies the global config
+    folder into it. The copy holds the frozen global file, so the new folder's
+    record starts from the global settings as they were before this release,
+    not from the current ones.
+- **Unload:** `dispose()` writes a change still waiting for its batch, then
+  ignores a record that arrives later, so nothing reopens the closed
+  connection.
 - **Fallback:** when IndexedDB cannot be opened or read, Outline View keeps the
   values from the settings file and saves changes to the file, as before. On
   macOS that brings the confirmation dialogs back, which is the old behavior.

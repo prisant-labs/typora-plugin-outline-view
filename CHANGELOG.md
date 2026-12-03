@@ -7,7 +7,9 @@
   Typora to run this shell command?" after every settings change, because Core
   writes that file through a shell command. Changing a setting now shows no
   dialog. Your current settings move over on the first start, and a folder with
-  its own `.typora` folder keeps its own settings, as before.
+  its own `.typora` folder still keeps its own settings. Those settings are now
+  stored on this computer only, so they no longer travel with a synced or
+  copied `.typora` folder.
 - If Outline View cannot use its browser storage, it keeps working and saves to
   the settings file as before.
 - Downgrading: Outline View 0.4.1 and earlier read only the settings file, which

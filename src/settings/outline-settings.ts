@@ -39,6 +39,7 @@ export class OutlinePluginSettings extends PluginSettings<OutlineSettings> {
   private writes: Promise<void> = Promise.resolve()
   private flushQueued = false
   private started?: Promise<void>
+  private disposed = false
 
   constructor(
     app: App,
@@ -53,6 +54,16 @@ export class OutlinePluginSettings extends PluginSettings<OutlineSettings> {
   start(): Promise<void> {
     if (!this.started) this.started = this.readRecord()
     return this.started
+  }
+
+  /**
+   * Called on unload. Writes a change still waiting for its batch, then ignores everything after: a record
+   * that arrives later is not applied, and nothing reopens the connection that unload closes.
+   */
+  dispose(): void {
+    if (this.disposed) return
+    if (this.target === 'database') this.flush()
+    this.disposed = true
   }
 
   /** Resolves when every write queued so far has finished or failed. */
@@ -75,12 +86,14 @@ export class OutlinePluginSettings extends PluginSettings<OutlineSettings> {
       if (!this.persistence) throw new Error('No settings store')
       record = await this.persistence.read(this.scope)
     } catch {
+      if (this.disposed) return
       this.target = 'file'
       // A change made while the read was pending has not been saved anywhere yet.
       if (KEYS.some(key => this.snapshot()[key] !== before[key])) super.save()
       return
     }
 
+    if (this.disposed) return
     const now = this.snapshot()
     const editedWhileLoading = new Set(KEYS.filter(key => now[key] !== before[key]))
     if (record) {
@@ -95,9 +108,16 @@ export class OutlinePluginSettings extends PluginSettings<OutlineSettings> {
       const applied = this.snapshot()
       for (const key of KEYS) if (key in record && !editedWhileLoading.has(key)) this.stored[key] = applied[key]
     }
+    // A default stays out of the record, as it stayed out of Core's file, so a later default change still
+    // reaches this user. Only values that differ from the default are copied from the file.
+    const defaults = this.snapshot(normalizeOutlineSettings())
+    for (const key of KEYS) {
+      if (record && key in record) continue
+      if (!editedWhileLoading.has(key) && now[key] === defaults[key]) this.stored[key] = defaults[key]
+    }
     this.target = 'database'
-    // Without a record this is the one-time copy of the file's values; otherwise it writes only what is new.
-    this.flush()
+    // Without a record this is the one-time copy, written even when empty so the copy happens only once.
+    this.flush(!record)
   }
 
   private queueFlush() {
@@ -107,15 +127,15 @@ export class OutlinePluginSettings extends PluginSettings<OutlineSettings> {
     void Promise.resolve().then(() => { this.flushQueued = false; this.flush() })
   }
 
-  private flush() {
+  private flush(createRecord = false) {
     const persistence = this.persistence
-    if (!persistence) return
+    if (!persistence || this.disposed) return
     const values = readOutlineSettings(this)
     const now = this.snapshot(values)
     const patch: RawSettings = {}
     for (const key of KEYS) if (now[key] !== this.stored[key]) patch[key] = values[key]
     const keys = Object.keys(patch) as SettingKey[]
-    if (keys.length === 0) return
+    if (keys.length === 0 && !createRecord) return
     for (const key of keys) this.stored[key] = now[key]
     this.writes = this.writes
       .then(() => persistence.merge(this.scope, patch))

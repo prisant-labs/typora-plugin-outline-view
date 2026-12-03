@@ -13,7 +13,7 @@ verified only by unit tests with a simulated IndexedDB.
   on macOS with Typora 1.14.16 or later, Core 2.10.97, and `typora-helper` not
   installed. (a) After an upgrade from 0.4.1, the previous settings carried over.
   (b) Changing a heading size, a checkbox, and a color shows no dialog.
-  (c) After a restart, the changes persisted.
+  (c) After a restart, the changes persisted, with no flash of the old values.
 - On Windows, run steps 1 and 3 of the same section to confirm the migration
   and that nothing else changed.
 

@@ -518,10 +518,11 @@ settings in IndexedDB instead:
 - `settings/outline-settings.ts` holds `OutlinePluginSettings`, a subclass of
   Core's `PluginSettings` whose `save()` writes the changed keys to the settings
   store instead of the file. `start()` reads the record once: it applies a
-  stored record, copies the file's values in when there is none, and falls back
-  to the file when IndexedDB cannot be read.
+  stored record, copies the file's non-default values in when there is none,
+  and falls back to the file when IndexedDB cannot be read. `dispose()` writes
+  a pending change and stops all later work.
 
 `main.ts` passes `app.config.configDir` as the record's scope, calls `start()`,
 and waits for it, for at most one second, before it checks `autoOpen`. On
-unload it clears that timer, lets queued writes finish, and closes the
-connection. The view and the settings tab use the same object as before.
+unload it clears that timer, calls `dispose()`, lets queued writes finish, and
+closes the connection. The view and the settings tab use the same object as before.

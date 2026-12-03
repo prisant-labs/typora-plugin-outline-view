@@ -47,7 +47,7 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe('OutlinePluginSettings', () => {
-  it('copies the settings file into IndexedDB once when no record exists, without writing the file', async () => {
+  it('copies the changed settings from the file into IndexedDB once when no record exists, without writing the file', async () => {
     const memory = memoryStore()
     const settings = createSettings({ autoOpen: true, minHeadingLevel: 2 }, memory.store)
 
@@ -55,9 +55,60 @@ describe('OutlinePluginSettings', () => {
     await settings.whenSaved()
 
     expect(memory.calls.merges).toHaveLength(1)
-    expect(memory.records.get(SCOPE)).toMatchObject({ autoOpen: true, minHeadingLevel: 2, wrapHeadingLabels: true })
-    expect(Object.keys(memory.records.get(SCOPE)!).sort()).toEqual(Object.keys(DEFAULT_OUTLINE_SETTINGS).sort())
+    // Defaults stay out of the record, so a later default change still reaches this user, as it did with the file.
+    expect(memory.records.get(SCOPE)).toEqual({ autoOpen: true, minHeadingLevel: 2 })
     expect(settings.fileWrites).toEqual([])
+  })
+
+  it('creates an empty record when the file holds only defaults, so the copy happens once', async () => {
+    const memory = memoryStore()
+    await createSettings({}, memory.store).start()
+    expect(memory.records.get(SCOPE)).toEqual({})
+
+    const again = createSettings({}, memory.store)
+    await again.start()
+    await again.whenSaved()
+    expect(memory.calls.merges).toHaveLength(1)
+  })
+
+  it('does not write defaults for settings missing from an existing record', async () => {
+    const memory = memoryStore({ autoOpen: true })
+    const settings = createSettings({}, memory.store)
+    await settings.start()
+    await settings.whenSaved()
+    expect(memory.calls.merges).toEqual([])
+    expect(settings.get('autoOpen')).toBe(true)
+  })
+
+  it('writes a setting changed back to its default when the record holds another value', async () => {
+    const memory = memoryStore({ autoOpen: true })
+    const settings = createSettings({}, memory.store)
+    await settings.start()
+    settings.set('autoOpen', false)
+    await settings.whenSaved()
+    expect(memory.records.get(SCOPE)).toEqual({ autoOpen: false })
+  })
+
+  it('does nothing when the record arrives after dispose, and stores a change made just before it', async () => {
+    const memory = memoryStore({ autoOpen: true })
+    const release = memory.holdRead()
+    const late = createSettings({}, memory.store)
+    const started = late.start()
+    late.dispose()
+    release()
+    await started
+    await late.whenSaved()
+    expect(late.get('autoOpen')).toBe(false)
+    expect(memory.calls.merges).toEqual([])
+
+    const settings = createSettings({}, memory.store)
+    await settings.start()
+    settings.set('wrapHeadingLabels', false)
+    settings.dispose()
+    await settings.whenSaved()
+    settings.set('maxHeadingLevel', 3)
+    await settings.whenSaved()
+    expect(memory.records.get(SCOPE)).toEqual({ autoOpen: true, wrapHeadingLabels: false })
   })
 
   it('applies the stored record over the file values and tells listeners, without writing anything back', async () => {
