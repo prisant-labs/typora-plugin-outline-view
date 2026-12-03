@@ -13,8 +13,8 @@ dialogs, [D027 (settings storage)](../DECISIONS.md#d027-settings-storage-keep-se
 is verified only by unit tests with a simulated IndexedDB and by reading Core's
 source.
 
-- `plugin.zip`: SIZE_PENDING bytes; SHA-256
-  `SHA_PENDING`.
+- `plugin.zip`: 34,222 bytes; SHA-256
+  `2cb20651532e0a689ca6bac86fd359a0a17e347fb5ad7899823a99d73501c351`.
 - **Untested risk:** nothing on record shows that IndexedDB in macOS Typora
   survives a restart. The file fallback covers storage that cannot be opened or
   read, not storage that opens but forgets. Step (c) below checks this.
