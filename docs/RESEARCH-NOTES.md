@@ -405,5 +405,13 @@ Line numbers refer to that file.
    (line 5902) stores the object and calls `load()`. `Plugin.settings` returns
    it unchanged.
 
+Checked again on 2026-12-03 in Core's source at tags 2.10.96 and 2.10.97, which
+are identical in these files: the `Settings` constructor still registers
+`addChangeListener('*', () => this.save())`, and `save()` is still a prototype
+method with `@debounced(1e3)`, so the override still replaces the write.
+`registerSettings` still only stores the object and calls `load()`. 2.10.96
+adds a snapshot so that `load()` never saves and `save()` skips unchanged
+content; when Outline View falls back to the file, it calls that `save()`.
+
 Points 1 and 3 are behavior, not documented API. A later Core could change
 either one without a type error.
